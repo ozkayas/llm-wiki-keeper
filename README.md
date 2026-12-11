@@ -23,20 +23,17 @@ The first commit is the unmodified upstream skill, so `git diff` shows every cha
 
 Every decision and its reason is recorded in `MIGRATION-OKF-0.2.md`.
 
-## Install (global, once per machine)
+## Install
 
 ```bash
-git clone https://github.com/ozkayas/llm-wiki-keeper ~/Documents/repos/llm-wiki-keeper   # or anywhere
-ln -s ~/Documents/repos/llm-wiki-keeper/.agents/skills/llm-wiki-keeper ~/.agents/skills/llm-wiki-keeper  # Codex
-ln -s ../../.agents/skills/llm-wiki-keeper ~/.claude/skills/llm-wiki-keeper                               # Claude Code
-ln -s ~/.agents/skills/llm-wiki-keeper ~/.gemini/config/skills/llm-wiki-keeper                            # Antigravity
+npx skills add ozkayas/llm-wiki-keeper -g           # latest, for every project
+npx skills add ozkayas/llm-wiki-keeper@v1.1.0 -g    # a fixed version
 ```
 
-Update: `git -C ~/Documents/repos/llm-wiki-keeper pull`. The version is in `VERSION`, changes in
-`CHANGELOG.md`, releases are tagged `vX.Y.Z`.
-
-Per project with a wiki, the skill runs `scripts/install_session_hook.py` at wiki creation (or
-run it yourself) to add the session-status hook. Nothing is copied into the project.
+Install it globally (`-g`): the skill is code, a project keeps only its data. A project with a
+wiki gets `wiki-<slug>/`, its `son-durum/<branch>.md` status files and three small hook configs
+(written by `scripts/install_session_hook.py`, which the skill runs at wiki creation). Projects
+without a wiki get nothing. Versions: `VERSION`, `CHANGELOG.md`, git tags `vX.Y.Z`.
 
 ## Layout
 
