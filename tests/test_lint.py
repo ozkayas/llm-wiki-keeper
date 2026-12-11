@@ -101,8 +101,9 @@ def tree_hash(root: Path) -> str:
 def test_clean_fixture_has_only_the_trust_summary(wiki: Path):
     proc, data = lint(wiki)
     assert proc.returncode == 0
-    assert ids(data) == {"L12"}
-    assert data["summary"] == {"error": 0, "warn": 0, "info": 1}
+    assert ids(data) == {"L12", "L17"}  # L17: info line, session hook not installed (optional)
+    assert [f["severity"] for f in of(data, "L17")] == ["info"]
+    assert data["summary"] == {"error": 0, "warn": 0, "info": 2}
 
 
 def test_clean_fixture_has_zero_l01_and_documented_demo_has_one(wiki: Path):

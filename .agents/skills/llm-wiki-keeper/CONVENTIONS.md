@@ -18,6 +18,8 @@ One wiki per project, in the project root, named `wiki-<slug>/`:
 ```
 wiki-<slug>/
 ├── config.yml                   # user preferences (§10a); NOT part of the bundle
+├── son-durum/<branch>.md        # last session's status, one file per git branch, injected by a SessionStart hook (SKILL.md § Session status); NOT part of the bundle
+├── .gitignore                   # ignores .hook-izi.json, the hook's trace
 ├── raw/                         # immutable copies of what was ingested
 │   ├── <slug>.md                # one file per ingested note
 │   └── assets/                  # the images and transcripts those notes embed

@@ -43,7 +43,7 @@ else from the wiki at this point.
 |---|---|---|---|
 | L01 | uncited-prose | warn | On source, entity, concept, overview, note, repo and repo_note pages: a paragraph or list item with no `[^id]` and not a `> Synthesis:` line. Headings, tables, code, footnote definitions, metadata quotes, the `> [Raw](...)` pointer line, a quote ending in an `— [heading](raw link)` attribution, and link-only items are exempt. So are list items under `## Index` and `## Health` of the overview, and any item of the exact shape `[Name](path) - description` (hyphen or em-dash) under an `## Index` heading on any page. Pages of type `lint_report` are not checked. |
 | L02 | empty-stub | error | A `.md` file (outside `raw/` and `.obsidian/`) with no content, or no frontmatter and no body. Typical cause: a click on a hollow link. |
-| L03 | stray-outside-bundle | warn | Anything in `wiki-<slug>/` that is not `config.yml`, `raw/`, `wiki/` or `.obsidian/`. |
+| L03 | stray-outside-bundle | warn | Anything in `wiki-<slug>/` that is not `config.yml`, `son-durum/`, `.gitignore`, `.hook-izi.json`, `raw/`, `wiki/` or `.obsidian/`. |
 | L04 | broken-link | error | A relative link or frontmatter wikilink whose target is missing and not promissory (an `entities/` or `concepts/` slug under 2 mentions). Heading anchors are checked. |
 | L05 | missing-page | error | A slug with 2 or more mentions and no page. |
 | L06 | premature-page | warn | An entity or concept page whose slug has fewer than 2 mentions. |
@@ -57,6 +57,9 @@ else from the wiki at this point.
 | L14 | config-missing | info | No `config.yml`: defaults were used. |
 | L15 | timestamp-sanity | warn | `created` or `generated.at` in the future, or `created` later than `generated.at`. |
 | L16 | open-questions-missing | warn | The newest `wiki/lint/YYYY-MM-DD.md` mentions a C04 finding but `wiki/open-questions.md` has no `## YYYY-MM-DD` section: L.6 was skipped. Shows on the next lint run. |
+| L17 | session-status | warn | The current branch's `wiki-<slug>/son-durum/<branch>.md` is missing or longer than 2000 characters; an old single `son-durum.md` still exists; or a status file belongs to a branch that no longer exists. |
+| L18 | session-hook-missing | warn | Claude Code, Codex or Antigravity has no project SessionStart hook calling `session_start.py`. Fix: `install_session_hook.py` (after a yes). |
+| L19 | session-hook-fired | warn/info | warn: the hook is configured but `.hook-izi.json` has no run for that agent (trust or `/hooks` approval missing, or the agent was never used here). info: when it last fired. |
 
 ## L.3: Review in groups
 
@@ -160,6 +163,7 @@ Tell the user, briefly:
 - the fixes you can make **only after a yes**:
   1. delete empty stubs (L02, and empty folders from L03): list them first, delete only what the user confirms,
   2. rebuild the indexes for pre-existing L10 drift only (the L.7 rebuild already covers the new report): re-run `build_index_md.py`.
+  3. for L17 (missing) or L18: run `install_session_hook.py --wiki-dir wiki-<slug>`; it only creates what is missing.
 
 Everything else (L01, C01, C02, C05, missing pages) is for the next ingest or a human
 edit. Do not offer to fix it now.

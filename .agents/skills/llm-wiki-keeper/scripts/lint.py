@@ -2,7 +2,7 @@
 # requires-python = ">=3.12"
 # dependencies = ["pyyaml>=6.0"]
 # ///
-"""Deterministic lint for a wiki bundle (OKF v0.2, MIGRATION section 16.1, checks L01-L16).
+"""Deterministic lint for a wiki bundle (OKF v0.2, MIGRATION section 16.1, checks L01-L19).
 
 Read-only: nothing is written to the wiki, no network. L10 and L13 run `build_index_md.py`
 (sibling script, subprocess) on a temporary COPY of `wiki/`.
@@ -36,6 +36,9 @@ from urllib.parse import unquote
 
 import yaml
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from session_start import STATUS_DIR, branch_slug, current_branch, local_branches, status_path  # noqa: E402
+
 RESERVED = {"index.md", "log.md"}
 CHECKED_TYPES = {"source", "entity", "concept", "overview", "note", "repo", "repo_note"}
 # Pages whose first one-line blockquote after the H1 mirrors the frontmatter description (exempt from L01).
@@ -43,7 +46,12 @@ DEFINITION_TYPES = {"entity", "concept", "repo", "repo_note"}
 KINDS = ("entities", "concepts")
 SOURCE_LIKE_GLOBS = ["sources/*.md", "repos/*/*.md"]
 REFERENCE_KEYS = ("entities", "concepts", "related", "answer_doc", "sources_cited", "spawned_by_question", "repo")
-ALLOWED_TOP = {"config.yml", "raw", "wiki", ".obsidian"}
+ALLOWED_TOP = {"config.yml", "raw", "wiki", ".obsidian", "son-durum", ".gitignore", ".hook-izi.json"}
+# Session hook (install_session_hook.py): status file, trace, and one config per agent.
+STATUS_MAX_CHARS = 2000
+TRACE_FILE = ".hook-izi.json"
+HOOK_SCRIPT_MARK = "llm-wiki-keeper/scripts/session_start.py"
+HOOK_CONFIGS = {"claude": ".claude/settings.json", "codex": ".codex/hooks.json", "antigravity": ".agents/hooks.json"}
 IGNORED_TOP = {".DS_Store"}
 DEFAULT_CONFIG = {"language": "en", "tags": "optional", "stale_after_days": 60}
 SEV_RANK = {"error": 0, "warn": 1, "info": 2}
@@ -426,7 +434,7 @@ def check_l02_l03(ctx: Ctx) -> None:
         kind = "folder" if entry.is_dir() else "file"
         ctx.add(
             "L03", "warn", entry.name, None,
-            f"stray {kind} outside the bundle: only config.yml, raw/, wiki/ and .obsidian/ belong in wiki-<slug>/",
+            f"stray {kind} outside the bundle: only config.yml, son-durum/, raw/, wiki/ and .obsidian/ belong in wiki-<slug>/",
             "move it into wiki/ if it is a page, otherwise delete it (often created by clicking a hollow link)",
         )
 
@@ -702,6 +710,61 @@ def check_l16(ctx: Ctx) -> None:
             "run append_open_questions.py with the reviewers' findings (LINT.md L.6)")
 
 
+def check_l17_l19(ctx: Ctx) -> None:
+    """Session hook: son-durum.md present and short (L17), hook configured per agent (L18), hook fired (L19)."""
+    root = ctx.wiki_dir.parent
+    install = f"python3 ~/.agents/skills/llm-wiki-keeper/scripts/install_session_hook.py --wiki-dir {ctx.wiki_dir.name}"
+    def configured(rel: str) -> bool:
+        try:
+            return HOOK_SCRIPT_MARK in (root / rel).read_text()
+        except OSError:
+            return False
+    if not (ctx.wiki_dir / STATUS_DIR).is_dir() and not (ctx.wiki_dir / "son-durum.md").is_file() \
+            and not any(configured(rel) for rel in HOOK_CONFIGS.values()):
+        ctx.add("L17", "info", None, None, "session status hook is not installed (optional)",
+                f"to carry the last session's status into new sessions, run `{install}`")
+        return
+    branch = current_branch(root)
+    status = status_path(ctx.wiki_dir, branch)
+    srel = ctx.rel(status)
+    if not status.is_file():
+        ctx.add("L17", "warn", srel, None, f"branch `{branch}` has no status file: new sessions start without the last session's status",
+                f"run `{install}` (it creates this branch's file and moves an old son-durum.md)")
+    else:
+        n = len(status.read_text(errors="replace").strip())
+        if n > STATUS_MAX_CHARS:
+            ctx.add("L17", "warn", srel, None, f"status file is {n} characters (limit {STATUS_MAX_CHARS}); the hook cuts it",
+                    "shorten it: overwrite old status instead of appending; lasting knowledge goes to the wiki")
+    if (ctx.wiki_dir / "son-durum.md").is_file():
+        ctx.add("L17", "warn", "son-durum.md", None, "old single status file: parallel branches would overwrite it",
+                f"run `{install}` to move it to {STATUS_DIR}/<branch>.md")
+    branches = local_branches(root)
+    if branches is not None:
+        live = {branch_slug(b) for b in branches}
+        for f in sorted((ctx.wiki_dir / STATUS_DIR).glob("*.md")):
+            if f.stem not in live:
+                ctx.add("L17", "warn", ctx.rel(f), None, f"status file for branch `{f.stem}`, which no longer exists",
+                        "delete it; move any still-open item to the main branch's file")
+    try:
+        trace = json.loads((ctx.wiki_dir / TRACE_FILE).read_text())
+        trace = trace if isinstance(trace, dict) else {}
+    except (OSError, ValueError):
+        trace = {}
+    for harness, rel in HOOK_CONFIGS.items():
+        if not configured(rel):
+            ctx.add("L18", "warn", f"../{rel}", None, f"{harness}: no SessionStart hook for son-durum.md", f"run `{install}`")
+            continue
+        fired = trace.get(harness)
+        if not fired:
+            ctx.add("L19", "warn", TRACE_FILE, None,
+                    f"{harness}: hook is configured but has never fired (or {harness} was never opened in this project)",
+                    {"claude": "accept the workspace-trust prompt; check with /hooks",
+                     "codex": "trust the project and approve the hook in /hooks",
+                     "antigravity": "check Customizations > Hooks (or /hooks in the CLI)"}[harness])
+        else:
+            ctx.add("L19", "info", TRACE_FILE, None, f"{harness}: hook last fired {fired}", "informational only")
+
+
 # ------------------------------------------------------------------ main ---
 
 
@@ -741,6 +804,7 @@ def lint(wiki_dir: Path, now: datetime) -> tuple[list[dict[str, Any]], dict[str,
     check_l12(ctx)
     check_l15(ctx)
     check_l16(ctx)
+    check_l17_l19(ctx)
     seen, unique = set(), []
     for f in ctx.findings:
         key = json.dumps(f, sort_keys=True)

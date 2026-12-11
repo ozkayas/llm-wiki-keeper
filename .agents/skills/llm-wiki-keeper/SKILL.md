@@ -64,6 +64,15 @@ uv run --script .agents/skills/llm-wiki-keeper/scripts/append_log.py \
 
 `append_log.py` creates `wiki/log.md` (with `# Log`) when it is missing.
 
+Then install the session hook (see **Session status** below):
+
+```bash
+python3 ~/.agents/skills/llm-wiki-keeper/scripts/install_session_hook.py --wiki-dir wiki-<slug>
+```
+
+Pass its `notes` on to the user: Codex asks for a one-time approval in `/hooks`,
+Claude Code for workspace trust.
+
 ## Step 1 — Detect mode
 
 **Ingest** iff the user used an explicit verb (*ingest, add, build, index*) **or**
@@ -275,6 +284,50 @@ at exactly 1 mention, name a couple — that is the wiki's own to-do list.
 
 ---
 
+# Session status — `son-durum/<branch>.md`
+
+The wiki holds what we **know**; `wiki-<slug>/son-durum/<branch>.md` holds where the
+**last session on that git branch stopped**: three short headings (last done, open,
+next step), under 2000 characters, overwritten rather than appended. One file per
+branch (`/` in the name becomes `-`; the main branch too: `main.md` or `master.md`), so parallel
+worktrees never write the same file and merges never conflict. It sits outside the
+bundle, like `config.yml`, and is not a wiki page.
+
+- **Where things live** — this skill is installed **once, globally**
+  (`~/.agents/skills/llm-wiki-keeper`, see the repo README). A project holds only its
+  data: the wiki, its status files, and three small hook configs that call the global
+  script. Projects without a wiki get nothing.
+- **Read** — a project-level SessionStart hook runs the global `scripts/session_start.py`,
+  which finds the project from where the agent runs (git root, or the folder holding `wiki-*/`). It
+  prints this branch's file in full, plus one line from each other worktree's file
+  (read from that worktree's folder), so parallel sessions know about each other. No
+  model call; it only reads files. Each agent has its own config, all calling the same
+  script: `.claude/settings.json` (Claude Code), `.codex/hooks.json` (Codex),
+  `.agents/hooks.json` (Antigravity). Each run also writes
+  `wiki-<slug>/.hook-izi.json` (`{agent: last fired}`, git-ignored).
+- **Write** — the agent, following the block `install_session_hook.py` keeps in
+  `AGENTS.md`, updates only its own branch's file when a meaningful piece of work ends.
+  The hook never writes it.
+- **Merge** — when a branch is merged, its file is deleted; a still-open item moves
+  to the main branch's file. Lint flags files whose branch no longer exists.
+- **Install / repair** — `install_session_hook.py --wiki-dir wiki-<slug>` creates
+  whatever is missing for the current branch, moves an old single `son-durum.md`,
+  refreshes the managed `AGENTS.md` block, and never overwrites a status file;
+  `--check` only reports. Hook commands left by an older project-local copy are rewritten
+  to the global script. It runs at wiki creation; on an older wiki, run it when lint
+  reports L17 or L18.
+- **Git root** — the installer refuses (exit 2, `mode: refused`) when the project
+  folder is not the single git root: git lives in a subfolder, or nested repos sit
+  inside. Agents started in such a repo would never see the hooks. Fix the layout
+  first (move the nested `.git` up, with a backup); without any git it still works,
+  with `main.md` only.
+- **Worktrees** — create them next to the project folder
+  (`git worktree add ../<project>-wt-<n> -b <branch>`) and start the agent in the
+  worktree's root; the hook configs and this skill come with the checkout.
+- **Health** — lint checks L17 (this branch's file missing or too long, an old single
+  file, files of deleted branches), L18 (an agent has no hook config) and L19
+  (configured but never fired, or when it last fired).
+
 # Query path — see `QUERY.md`
 
 When Step 1 selects query mode, **read `QUERY.md` now and follow it**; the rest of
@@ -331,7 +384,7 @@ Read the file, pass its body as the prompt, collect one JSON receipt.
 
 ## Script reference
 
-All seven scripts are PEP 723 single files — `uv` installs their dependencies on
+The seven uv scripts below are PEP 723 single files; `session_start.py` and `install_session_hook.py` are plain stdlib Python 3 (`python3 ...`), so the hook starts fast — `uv` installs their dependencies on
 the first run. You run them; the user never does. Paths below are relative to the layer directory.
 
 | Script | Call | Does |
